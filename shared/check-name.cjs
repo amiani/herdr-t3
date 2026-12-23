@@ -49,7 +49,7 @@ assert.equal(named(), "Release", "a session's file path is not its name");
 delete terms[0].labels["pi.session"];
 
 // Split tab with two top-level agents: telling titles beat the tab name so each shows its own,
-// while unnamed agents (such as Pi without a session) fall back to the named tab.
+// while the tab's name goes to its first agent only: one opened beside it doesn't take the same name.
 {
   const claude = { name: "Claude Code", key: "claude", agent: true };
   const opencode = { name: "OpenCode", key: "opencode", agent: true };
@@ -58,7 +58,7 @@ delete terms[0].labels["pi.session"];
   terms.push({ address: "t5", state: "live", status: "idle", program, labels: {} });
   agentList = [{ address: "t2", tab: "b" }, { address: "t5", tab: "b" }];
   assert.equal(named(piA), "Release", "first unnamed Pi in a split named tab keeps the tab name");
-  assert.equal(named(piB), "Release", "second unnamed Pi in a split named tab keeps the tab name");
+  assert.equal(named(piB), "Pi", "second unnamed Pi in a split named tab goes by its program");
 
   // Two agents with telling titles each keep their own title instead of sharing the tab name.
   const tellingA = { ...piA, program: claude, title: "✳ Fix auth" };
@@ -66,14 +66,14 @@ delete terms[0].labels["pi.session"];
   assert.equal(named(tellingA), "Fix auth", "telling title beats tab name in a shared tab");
   assert.equal(named(tellingB), "Review PR", "second telling title keeps its own name in a shared tab");
 
-  // One telling title and one untitled: the telling one uses its title, the untitled falls back to the tab name.
+  // One telling title and one untitled: the telling one uses its title, and the tab's name still isn't the second's.
   assert.equal(named(tellingA), "Fix auth");
-  assert.equal(named(piB), "Release", "untitled peer still falls back to the named tab");
+  assert.equal(named(piB), "Pi", "untitled second peer goes by its program");
 
   // A Pi with pi.session in a split tab still prioritizes its session name.
   terms[0].labels["pi.session"] = "Fix login";
   assert.equal(named(piA), "Fix login", "pi.session still wins in a split tab");
-  assert.equal(named(piB), "Release", "peer without session still falls back to the named tab");
+  assert.equal(named(piB), "Pi", "second peer without session goes by its program");
   delete terms[0].labels["pi.session"];
 
   // A sub-agent beside its parent leaves the tab name to the parent and never inherits it.

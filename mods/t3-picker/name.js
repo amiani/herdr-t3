@@ -40,8 +40,11 @@ export function namer({ terminals: all = terminals(), spaces: sp = spaces(), age
   const term = new Map(all.map((k) => [k.address, k]));
   const tabs = new Map(sp.flatMap((s) => s.tabs.map((c) => [c.id, { ...c, space: s.name }])));
   const sub = (address) => isSubAgent(address, term);
-  const leads = new Map();
-  for (const a of every) if (!sub(a.address)) leads.set(a.tab, (leads.get(a.tab) ?? 0) + 1);
+  const leads = new Map(), first = new Map();
+  for (const a of every) if (!sub(a.address)) {
+    leads.set(a.tab, (leads.get(a.tab) ?? 0) + 1);
+    if (!first.has(a.tab)) first.set(a.tab, a.address);
+  }
   return (x) => {
     // A name someone gave the pane beats all: an agent carries it as pane_name, a pane (which has `terminal`) as name.
     const given = x.pane_name ?? ("terminal" in x ? x.name : null);
@@ -60,7 +63,7 @@ export function namer({ terminals: all = terminals(), spaces: sp = spaces(), age
     const telling = live && live !== x.program?.name && live.toLowerCase() !== x.program?.key
       && !/^[~/]|^[A-Za-z]:\\/.test(live) && !live.includes("@") && live !== address
       && live !== folder && live !== (x.space_name ?? tab?.space);
-    const tabName = x.status != null && tab?.named && !sub(address) && tab.name;
+    const tabName = x.status != null && tab?.named && !sub(address) && (first.get(x.tab) ?? address) === address && tab.name;
     const title = telling && live;
     // A Pi extension can label the session's file rather than its name.
     const session = x.program?.key === "pi" && term.get(address)?.labels?.["pi.session"];
