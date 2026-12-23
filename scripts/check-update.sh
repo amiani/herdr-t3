@@ -119,6 +119,7 @@ if [ "$(mode "$layout")" != 644 ] || [ "$(mode "$app/keys.json")" != 640 ]; then
 fi
 ok test ! -e "$app/mods/t3-tabs/stale.js"
 ok test -f "$app/mods/t3-home/main.js"
+ok cmp -s "$src/mods/reading-width/main.js" "$app/mods/reading-width/main.js"
 # The checks stay in the repo, and an older update's copies go; gpui-shell's jsconfig.json stays.
 ok test -z "$(find "$app/mods" -name 'check*.cjs')"
 ok test -f "$app/mods/t3-tabs/jsconfig.json"

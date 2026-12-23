@@ -20,6 +20,13 @@
       "description": "What fills Home: its own page, a terminal in your home folder, or an installed wallpaper.",
       "default": "t3-home",
       "choices": [{ "value": "t3-home", "label": "Default" }, { "value": "terminal", "label": "Terminal" }]
+    },
+    "reading_width": {
+      "kind": "choice",
+      "label": "Reading width",
+      "description": "How much of the window a tab's only pane takes. It stays beside the sidebar.",
+      "default": "half",
+      "choices": [{ "value": "half", "label": "Half" }, { "value": "two_thirds", "label": "Two thirds" }, { "value": "full", "label": "Full" }]
     }
   },
   "divider": { "width": 1, "color": "border" },
@@ -171,7 +178,8 @@
                         }
                       }
                     ]
-                  }
+                  },
+                  { "id": "reading-margin", "type": "row", "hidden": true, "size": { "px": 0 }, "children": [] }
                 ],
                 "padding": [0, 8],
                 "gap": 8
@@ -182,8 +190,9 @@
                 "children": [
                   { "id": "bar-measure", "type": "block", "size": { "weight": 1 }, "content": { "mod": "t3-tabs", "props": { "part": "measure" } } }
                 ],
-                "size": { "px": 8 }
-              }
+                "size": { "px": 4 }
+              },
+              { "id": "reading-width", "type": "block", "size": { "px": 4 }, "content": { "mod": "reading-width" } }
               ]
             },
             {

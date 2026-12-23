@@ -142,7 +142,7 @@ function fixture(from, { hidden = false, buttons = false, home = "t3-home" } = {
     const work = node(root, "work"), view = node(root, "work-view");
     assert.deepEqual(work.children.map(c => c.id), ["work-view", "status"], "the work column: its branches, then status");
     assert.deepEqual([view.type, view.active, view.children.map(c => c.id)], ["stack", "work-away", ["work-away", "work-home"]]);
-    assert.deepEqual(node(root, "work-away").children.map(c => c.id), ["tabs-row", "work-body", "work-bottom-inset"]);
+    assert.deepEqual(node(root, "work-away").children.map(c => c.id), ["tabs-row", "work-body", "work-bottom-inset", "reading-width"]);
     const home = node(root, "work-home"), row = node(root, "home-row"), surface = node(root, "home-surface");
     assert.deepEqual(home.children.map(c => c.id), ["home-row", "home-surface"]);
     assert.deepEqual([row.size, row.window_drag, row.content], [{ px: 40 }, true, { mod: "t3-tabs", props: { part: "home" } }]);
