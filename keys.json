@@ -11,6 +11,7 @@
     "cmd-p": "mod.open:t3-picker",
     "cmd-d": "reading-width.split",
     "cmd-shift-d": "reading-width.split:pi",
+    "cmd-enter": "send-home.stay",
     "cmd-shift-r": "t3-tabs.cleanup",
     "ctrl-alt-r": "t3-tabs.cleanup",
     "cmd-]": "t3-tabs.next",

@@ -120,6 +120,7 @@ fi
 ok test ! -e "$app/mods/t3-tabs/stale.js"
 ok test -f "$app/mods/t3-home/main.js"
 ok cmp -s "$src/mods/reading-width/main.js" "$app/mods/reading-width/main.js"
+ok cmp -s "$src/mods/send-home/main.js" "$app/mods/send-home/main.js"
 # The checks stay in the repo, and an older update's copies go; gpui-shell's jsconfig.json stays.
 ok test -z "$(find "$app/mods" -name 'check*.cjs')"
 ok test -f "$app/mods/t3-tabs/jsconfig.json"
