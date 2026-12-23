@@ -62,7 +62,9 @@ export function namer({ terminals: all = terminals(), spaces: sp = spaces(), age
       && live !== folder && live !== (x.space_name ?? tab?.space);
     const tabName = x.status != null && tab?.named && !sub(address) && tab.name;
     const title = telling && live;
-    return (x.program?.key === "pi" && term.get(address)?.labels?.["pi.session"])
+    // A Pi extension can label the session's file rather than its name.
+    const session = x.program?.key === "pi" && term.get(address)?.labels?.["pi.session"];
+    return (session && !session.startsWith("/") && session)
       || (tabName && (leads.get(x.tab) ?? 0) < 2 ? tabName : (title || tabName))
       || x.program?.name || address || "shell";
   };

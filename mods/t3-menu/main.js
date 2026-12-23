@@ -84,7 +84,7 @@ function agentItems(address) {
   const head = a && above(address);
   // Rename names the tab: aligned with name.js's top-level check, hidden while Pi's session names the agent.
   const tabLeads = a ? every.filter((x) => x.tab === a.tab && !isSubAgent(x.address, byAddress)).length : 0;
-  const rename = a && !isSubAgent(address, byAddress) && !(a.program?.key === "pi" && k.labels?.["pi.session"]);
+  const rename = a && !isSubAgent(address, byAddress) && !(a.program?.key === "pi" && k.labels?.["pi.session"] && !k.labels["pi.session"].startsWith("/"));
   const pinned = pinList().includes(address), napping = Number(k.labels?.snoozed) > Date.now();
   // The settle key acts on the agent in view, so its key shows only there.
   const inView = every.find((x) => x.focused)?.address === address;

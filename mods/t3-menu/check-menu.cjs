@@ -260,6 +260,8 @@ assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Close"), [["spa
     terms[0].labels["pi.session"] = "Fix login";
     assert.ok(!hasRename("t1"), "Pi with pi.session hides Rename / Rename tab");
     assert.ok(labelsFor("t2").includes("Rename tab"), "split peer without session still offers Rename tab");
+    terms[0].labels["pi.session"] = "/home/me/.pi/agent/sessions/project/1.jsonl";
+    assert.ok(labelsFor("t1").includes("Rename tab"), "a session's file path names nothing, so Rename tab stays");
     delete terms[0].labels["pi.session"];
 
     // Sub-agent in its own separate tab still hides Rename / Rename tab.

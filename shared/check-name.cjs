@@ -44,6 +44,8 @@ agentList = [{ address: "t2", tab: "b" }];
 assert.equal(named(), "Release", "lone top-level agent in a named tab keeps the tab name over a telling title");
 terms[0].labels["pi.session"] = "Fix login";
 assert.equal(named(), "Fix login");
+terms[0].labels["pi.session"] = "/home/me/.pi/agent/sessions/project/1.jsonl";
+assert.equal(named(), "Release", "a session's file path is not its name");
 delete terms[0].labels["pi.session"];
 
 // Split tab with two top-level agents: telling titles beat the tab name so each shows its own,
