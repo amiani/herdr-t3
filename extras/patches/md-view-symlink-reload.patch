@@ -1,0 +1,14 @@
+diff --git a/mods/md-view/main.js b/mods/md-view/main.js
+index 8739857..1a849a9 100644
+--- a/mods/md-view/main.js
++++ b/mods/md-view/main.js
+@@ -294,7 +294,8 @@ export default class MdView extends View {
+     if (this.file !== file) return;
+     const dir = dirOf(file);
+     const all = paths.some((p) => p.replace(/\/+$/, "") === dir);
+-    const docHit = all || paths.includes(file);
++    // Local patch: watches report real paths (/private/tmp), so a file opened through a symlink only matches by name.
++    const docHit = all || paths.some((p) => nameOf(p) === nameOf(file));
+     const mediaDropped = this.dropMedia(paths, all);
+     if (!docHit) {
+       if (mediaDropped) { this.reparse(cx, true); cx.notify(); }
