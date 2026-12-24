@@ -20,6 +20,7 @@ import { sidebarParts } from "./sidebar.js";
 import { closedKey } from "./store.js";
 import { keyLabel } from "./tip.js";
 import { ghostButton } from "./button.js";
+import { attentionOf, works } from "./work.js";
 
 // What a submenu's close() stamps, for the menu it hangs off (popup-menu.js subGone).
 const SUB_CLOSED = closedKey("t3-menu", "submenu");
@@ -79,20 +80,22 @@ function agentItems(address) {
   const pane = terminalPane(address);
   const inbox = sidebarParts(layout()).stack?.active !== "lists";
   const kids = subAgents(every, all)(address), own = ownStatus(a?.status, address, all);
-  const busy = [own, ...kids].some((s) => s === "working" || s === "blocked");
+  const work = attentionOf(address, every, all, { kids });
+  const busy = work ? work.section !== "settled" && !work.canSettle : [own, ...kids].some((s) => s === "working" || s === "blocked");
+  const settled = work ? work.section === "settled" : stillSettled(k, own, kids);
   const parent = k.parent && byAddress.get(k.parent);
   const head = a && above(address);
-  // Rename names the tab: aligned with name.js's top-level check, hidden while Pi's session names the agent.
+  // Rename names the tab: aligned with name.js's top-level check, hidden while its work or Pi's session names the agent.
   const tabLeads = a ? every.filter((x) => x.tab === a.tab && !isSubAgent(x.address, byAddress)).length : 0;
-  const rename = a && !isSubAgent(address, byAddress) && !(a.program?.key === "pi" && k.labels?.["pi.session"] && !k.labels["pi.session"].startsWith("/"));
+  const rename = a && !isSubAgent(address, byAddress) && !works()[address]?.title && !(a.program?.key === "pi" && k.labels?.["pi.session"] && !k.labels["pi.session"].startsWith("/"));
   const pinned = pinList().includes(address), napping = Number(k.labels?.snoozed) > Date.now();
   // The settle key acts on the agent in view, so its key shows only there.
   const inView = every.find((x) => x.focused)?.address === address;
   return grouped(
     [
       ...(a && !head ? [[pinned ? "Unpin" : "Pin", `t3-tabs.${pinned ? "unpin" : "pin"}:${address}`, {}]] : []),
-      ...(inbox && a && !busy ? [[stillSettled(k, own, kids) ? "Un-settle" : "Settle", `t3-tabs.settle:${address}`, {}, inView ? shortcut("t3-tabs.settle") : ""]] : []),
-      ...(inbox && a ? napping ? [["Wake", `t3-tabs.wake:${address}`, {}]] : treeStatus(own, kids) !== "blocked" ? [["Snooze", "snooze", { address }]] : [] : []),
+      ...(inbox && a && !busy ? [[settled ? "Un-settle" : "Settle", `t3-tabs.settle:${address}`, {}, inView ? shortcut("t3-tabs.settle") : ""]] : []),
+      ...(inbox && a ? napping ? [["Wake", `t3-tabs.wake:${address}`, {}]] : (work?.state ?? treeStatus(own, kids)) !== "blocked" ? [["Snooze", "snooze", { address }]] : [] : []),
       ...(inbox && a && treeStatus(own, kids) === "idle" && Number(k.turn) > 0 ? [["Mark unread", `t3-tabs.unread:${address}`, {}]] : []),
     ],
     [

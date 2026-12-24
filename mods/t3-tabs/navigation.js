@@ -9,6 +9,7 @@ import { rememberProjects } from "./projects.js";
 import { t3Options } from "./layout-options.js";
 import { KEY } from "./store.js";
 import { writeLabel } from "./labels.js";
+import { attentionOf } from "./work.js";
 
 // Checks a local directory via `sh` (`fs/promises` is sandboxed to manifest read roots and has no stat); fails open on shell errors.
 async function folderExists(folder) {
@@ -178,13 +179,18 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     const byAddr = new Map(all.map(k => [k.address, k]));
     const byAgent = new Map(ags.map(a => [a.address, a]));
     const kids = subAgents(ags, all);
+    // Work under way elsewhere, or that can't be read, keeps its agent's tab however long its own turn has been put away.
+    const putAway = (k, word, address) => {
+      const own = ownStatus(word, address, all), under = kids(address);
+      return attentionOf(address, ags, all, { kids: under })?.clean ?? stillSettled(k, own, under);
+    };
     const candidates = new Map();
     for (const p of ps) {
       const terminal = p.terminal;
       if (!terminal || p.tab === tabNow || !tabs.has(p.tab)) continue;
       const a = byAgent.get(terminal), k = byAddr.get(terminal), under = kids(terminal);
       if (a
-        ? k && !isSubAgent(terminal, byAddr) && stillSettled(k, ownStatus(a.status, terminal, all), under)
+        ? k && !isSubAgent(terminal, byAddr) && putAway(k, a.status, terminal)
         : !programOf(p)?.agent && k?.status == null && !under.length) {
         candidates.set(p.pane, { terminal, agent: Boolean(a) });
       }
@@ -196,7 +202,7 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     for (const a of ags) {
       const k = byAddr.get(a.address), space = spaceOfTab.get(a.tab);
       if (!space || isSubAgent(a.address, byAddr)) continue;
-      if (!(k && stillSettled(k, ownStatus(a.status, a.address, all), kids(a.address)))) working.add(space);
+      if (!(k && putAway(k, a.status, a.address))) working.add(space);
     }
     for (const p of ps) {
       const terminal = p.terminal;
@@ -204,7 +210,7 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
       const space = spaceOfTab.get(p.tab), k = byAddr.get(terminal);
       if (!space || working.has(space) || isSubAgent(terminal, byAddr)) continue;
       if (!programOf(p)?.agent && k?.status == null) continue;
-      if (!(k && stillSettled(k, ownStatus(k.status, terminal, all), kids(terminal)))) working.add(space);
+      if (!(k && putAway(k, k.status, terminal))) working.add(space);
     }
     return { openSpaces, ps, candidates, working };
   }

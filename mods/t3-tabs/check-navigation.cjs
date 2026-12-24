@@ -197,6 +197,23 @@ async function checkCleanup() {
     assert.deepEqual(f.calls, [], "spare unsettled, busy, replaced and newly viewed panes");
   }
   {
+    // A settled planner keeps its tab while its build runs or can't be read, also when that starts with Clean up already open.
+    const work = (more) => ({ [settled.k.address]: { key: "w", title: "Saved searches", activity: null, handoff: null, ...more } });
+    const { f, settled } = cleanupFixture(), view = f.navigation(), offered = () => f.overlays.at(-1).props.settled.some(r => r.pane === settled.p.pane);
+    for (const more of [{ activity: { label: "Reviewing", round: 1, startedAt: 1 } }, { unsure: "failed" }, { unsure: "checking" }, { handoff: { id: "p1", tone: "done" } }]) {
+      f.state["t3.work"] = work(more);
+      await view.handle("cleanup", f.cx);
+      assert.equal(offered(), false, JSON.stringify(more));
+    }
+    f.state["t3.work"] = work({});
+    await view.handle("cleanup", f.cx);
+    assert.equal(offered(), true);
+    f.state["t3.work"] = work({ activity: { label: "Implementing", round: 1, startedAt: 1 } });
+    const ran = f.calls.length;
+    await view.handle(`${closeAnswer(f.overlays.at(-1))}:settled`, f.cx);
+    assert.deepEqual(f.calls.slice(ran), [], "rechecked as it closes");
+  }
+  {
     const { f, idle, settled, quiet, response } = cleanupFixture();
     let finish;
     const view = f.navigation(undefined, {

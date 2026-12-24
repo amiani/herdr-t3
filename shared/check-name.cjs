@@ -19,7 +19,7 @@ const lists = {
   agents: () => { reads.agents++; return agentList; },
 };
 const context = vm.createContext({ ...lists, shared: (k) => sharedValues[k] ?? null });
-vm.runInContext(strip(fs.readFileSync(path.join(__dirname, "name.js"), "utf8")) + "\nglobalThis.name = { namer, programOf, modStatus };", context);
+vm.runInContext(["store.js", "name.js"].map((f) => strip(fs.readFileSync(path.join(__dirname, f), "utf8"))).join("\n") + "\nglobalThis.name = { namer, programOf, modStatus };", context);
 const { namer, programOf, modStatus } = context.name;
 const named = (x = pane) => namer()(x);
 
@@ -46,6 +46,9 @@ terms[0].labels["pi.session"] = "Fix login";
 assert.equal(named(), "Fix login");
 terms[0].labels["pi.session"] = "/home/me/.pi/agent/sessions/project/1.jsonl";
 assert.equal(named(), "Release", "a session's file path is not its name");
+sharedValues["t3.work"] = { t2: { key: "w", title: "Saved searches" } };
+assert.equal(named(), "Saved searches", "the work it's on names it everywhere");
+delete sharedValues["t3.work"];
 delete terms[0].labels["pi.session"];
 
 // Split tab with two top-level agents: telling titles beat the tab name so each shows its own,

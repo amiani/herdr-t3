@@ -56,7 +56,7 @@ const context = vm.createContext({
   layout: () => ({ id: "root", children: [{ id: "sidebar-lists", active: list, children: [] }] }),
   keyLabel: (k) => tipScope.keyLabel(k),
 });
-const src = ["store.js", "color.js", "labels.js", "pins.js", "tree.js", "sidebar.js", "space-arrival.js", "name.js", "program.js", "status-mark.js", "zoom.js", "list.js", "menu-row.js", "snooze-presets.js", "submenu.js", "popup-menu.js", "main.js"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf8")).join("\n")
+const src = ["store.js", "color.js", "labels.js", "pins.js", "tree.js", "work.js", "sidebar.js", "space-arrival.js", "name.js", "program.js", "status-mark.js", "zoom.js", "list.js", "menu-row.js", "snooze-presets.js", "submenu.js", "popup-menu.js", "main.js"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf8")).join("\n")
   .replace(/^import .*;\r?\n/gm, "").replace("export default class", "globalThis.Menu = class").replace(/^export /gm, "");
 vm.runInContext(src, context);
 // Timers run when the test says time has passed.

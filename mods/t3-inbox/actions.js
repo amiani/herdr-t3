@@ -1,12 +1,13 @@
-import { focused, run, shared, props, notify, openOverlay } from "herdr";
+import { focused, run, shared, props, notify, openOverlay, terminals } from "herdr";
 import { focusAgent, focusPane } from "./zoom.js";
 import { detailsFor } from "./details.js";
 import { t3Options } from "./layout-options.js";
 import { KEY } from "./store.js";
 import { pinList, unpin, putBack } from "./pins.js";
+import { acknowledge, napResult, unacknowledge } from "./work.js";
 
 export function inboxActions(view, model) {
-  const { every, viewing, term, napUntil, wake, state, settledAt, busy, pinned, out, busyRows } = model;
+  const { every, viewing, term, napUntil, wake, state, settledAt, busy, pinned, out, busyRows, job, works } = model;
   // A row moving away from under the pointer reports no leave.
   const away = (a, cx) => {
     if (view.hovered !== a.address) return;
@@ -24,6 +25,7 @@ export function inboxActions(view, model) {
   // Brought back, it's news again: the top of the list.
   const unsettle = (a, cx) => {
     away(a, cx);
+    if (job(a)) unacknowledge(job(a).key);
     view.setLabel("settled", a.address, "", cx);
     view.changed[a.address] = { ...view.changed[a.address], at: Date.now(), start: null };
     localStorage.setItem("changes", JSON.stringify(view.changed));
@@ -46,13 +48,22 @@ export function inboxActions(view, model) {
   // Undoing what took an agent off the screen brings it back, while Home is still where that left the person.
   const bringBack = (a) => { if (a && props()?.home && focused()?.space === shared(KEY.home)) go(a); };
   // Settling ends a snooze and a pin, as T3's. A mod pane closes, once the view has moved on from it.
-  const settle = (xs, cx) => {
+  // `by`: what the rows said as the press began. Work's results that came since then stay.
+  const shown = { job, turn: (a) => term.get(a.address)?.turn ?? 0, on: (a) => job(a) ? `${job(a).key} ${works[a.address].session}` : "" };
+  const settle = (pressed, cx, by = shown) => {
+    // The terminal may have moved to another conversation under the press.
+    const xs = pressed.filter((a) => by.on(a) === shown.on(a));
+    if (!xs.length) return false;
     const panes = xs.filter((a) => a.mod), kept = xs.filter((a) => !a.mod), seen = kept.find(viewing);
     for (const a of xs) away(a, cx);
     const naps = new Map(kept.map((a) => [a, napUntil(a)]));
     const before = [...pinList()];
     const took = kept.map((a) => a.address);
     unpin(took);
+    const results = new Map(kept.filter((a) => job(a) && by.job(a)?.puts).map((a) => [a, acknowledge(works[a.address].key, by.job(a).puts)]));
+    const labelled = kept.filter((a) => job(a)?.ownTurn ?? true);
+    const labelOf = (a) => view.pending.settled[a.address] ?? terminals().find((k) => k.address === a.address)?.labels?.settled ?? "";
+    const priorLabel = new Map(labelled.map((a) => [a, labelOf(a)])), wrote = new Map();
     // Undone, they're back where they were: no news, as T3 restores a thread, with its pin and a snooze that hasn't
     // run out.
     if (kept.length) {
@@ -63,14 +74,19 @@ export function inboxActions(view, model) {
         const settled = kept.filter((a) => !failed.has(a.address));
         repin(before, settled.map((a) => a.address));
         for (const a of settled) {
-          view.setLabel("settled", a.address, "", cx);
+          results.get(a)?.();
+          // With work, an earlier reply already put away stays so, and one since cleared by a new turn isn't written over.
+          if (!job(a)) view.setLabel("settled", a.address, "", cx);
+          else if (labelled.includes(a) && labelOf(a) === wrote.get(a)) view.setLabel("settled", a.address, priorLabel.get(a), cx);
           if (naps.get(a) > Date.now()) view.setLabel("snoozed", a.address, String(naps.get(a)), cx);
         }
         bringBack(seen && !failed.has(seen.address) ? seen : null);
       }, cx);
       for (const a of kept) {
-        view.setLabel("settled", a.address, `${Date.now()}:${term.get(a.address)?.turn ?? 0}`, cx, () => {
+        wrote.set(a, `${Date.now()}:${(job(a) ? by : shown).turn(a)}`);
+        if (labelled.includes(a)) view.setLabel("settled", a.address, wrote.get(a), cx, () => {
           failed.add(a.address);
+          results.get(a)?.();
           if (!undone && before.includes(a.address)) repin(before, [a.address]);
           note.drop(1, cx);
         });
@@ -84,6 +100,7 @@ export function inboxActions(view, model) {
   const snooze = (a, at, cx) => {
     const seen = viewing(a);
     const note = view.remember("Snoozed", 1, () => { wake(a, cx); if (seen) bringBack(a); }, cx);
+    napResult(works[a.address]);
     view.setLabel("snoozed", a.address, String(at), cx, () => note.drop(1, cx));
     // The card moves away without a pointer-leave event, for it or for the clock under the pointer.
     view.napMenu = view.hovered = view.hot = null;
@@ -118,5 +135,5 @@ export function inboxActions(view, model) {
     else if (!busy(a)) settle([a], cx);
   };
 
-  return { away, unpinRow, unsettle, go, settle, pick, customSnooze, settleInView };
+  return { shown, away, unpinRow, unsettle, go, settle, pick, customSnooze, settleInView };
 }

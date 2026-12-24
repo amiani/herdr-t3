@@ -22,6 +22,7 @@ import { KEY, readLocal } from "./store.js";
 import { rememberNotice, forgetNotice, undoNotice } from "./notice.js";
 import { prunePins } from "./pins.js";
 import { writeLabel } from "./labels.js";
+import { acknowledge, works, workAcks } from "./work.js";
 
 // A label write render keeps asking for waits this long (ms) after failing.
 const RETRY = 60000;
@@ -68,6 +69,7 @@ export default class Inbox extends View {
     // Labels written but not back from the core yet: label → address → value ("" = removed).
     this.pending = { settled: {}, snoozed: {} };
     this.unsettledBefore = { ...(shared(KEY.unsettled) ?? {}) };
+    this.reports = new Map();
     // Labels with writes under way, by `key address`: how many, and whether the label can't yet be taken at its word.
     this.writing = {};
     // Writes that failed, and when.
@@ -101,7 +103,10 @@ export default class Inbox extends View {
       const parts = sidebarParts(layout()), inboxMode = parts.stack?.active !== "lists";
       if (props()?.home) {
         if (inboxMode) this.compute(cx, true, parts);
-        else this.agentOrder = null;
+        else {
+          this.agentOrder = null;
+          this.acknowledgeReplies(terminalByAddress(terminals()), works());
+        }
       }
       if (this.clockAt <= Date.now() && inboxVisible(parts)) { this.clockAt = Infinity; cx.notify(); }
     });
@@ -268,6 +273,22 @@ export default class Inbox extends View {
   forget(cx) { forgetNotice(cx); }
   undo(cx) { return undoNotice(cx); }
 
+  // Pi may clear the report label before the send reaches Core. Keep its ID through the start of the next turn.
+  acknowledgeReplies(term, work) {
+    const next = new Map();
+    for (const [address, item] of Object.entries(work)) {
+      const k = term.get(address), labels = k?.labels, session = labels?.["pi.session"];
+      if (!item.key || !labels?.["work.protocol"] || item.session !== session) continue;
+      const sent = labels["pi.sent"], id = labels["work.reported"], before = this.reports.get(address);
+      const same = before && before.key === item.key && before.session === session;
+      if (same && sent && sent !== before.sent && (!item.handoff || item.handoff.id === before.id))
+        acknowledge(item.key, before.id);
+      if (id) next.set(address, { key: item.key, session, id, sent, turn: k.turn });
+      else if (same && before.turn === k.turn && before.sent === sent) next.set(address, before);
+    }
+    this.reports = next;
+  }
+
   compute(cx, publish = true, parts = sidebarParts(layout())) {
     const now = Date.now();
     const runs = agents(), all = terminals(), ps = panes(), sp = spaces(), f = focused();
@@ -311,12 +332,14 @@ export default class Inbox extends View {
       for (const [k, v] of Object.entries(of)) if (!term.has(k) || (!this.writing[`${key} ${k}`]?.unsure && (term.get(k).labels?.[key] ?? "") === v)) delete of[k];
     }
     const facts = inboxFacts(term, ps, sp);
-    const fields = inboxFields({ every, all, term, pending: this.pending, changed: this.changed, now, inView });
-    const { viewing, settledAt, kids, state, running, napUntil, hidden, since, working, begun } = fields;
+    const workByAgent = works();
+    this.acknowledgeReplies(term, workByAgent);
+    const fields = inboxFields({ every, all, term, pending: this.pending, changed: this.changed, now, inView, works: workByAgent, acks: workAcks() });
+    const { viewing, settledAt, kids, state, running, napUntil, hidden, since, working, begun, job } = fields;
     // New work brings a settled agent back (tree.js). Hidden ones too.
     for (const a of every) {
       const label = this.pending.settled[a.address] ?? term.get(a.address)?.labels?.settled;
-      if (label && !stillSettled({ labels: { settled: label }, turn: term.get(a.address)?.turn }, ownStatus(a.status, a.address, all), kids.get(a.address))) this.setLabelDue("settled", a.address, "", cx);
+      if (label && !stillSettled({ labels: { settled: label }, turn: term.get(a.address)?.turn }, ownStatus(a.status, a.address, all), job(a) ? [] : kids.get(a.address))) this.setLabelDue("settled", a.address, "", cx);
     }
     // Pins are shared across Inbox and Agents; pruning here covers default Inbox mode and standalone herdr-t3-inbox too.
     const pins = prunePins(all);
@@ -336,12 +359,12 @@ export default class Inbox extends View {
     this.track(every.map((a) => ({
       address: a.address, s: state(a) === "blocked" ? "blocked" : running(a) ? "working"
         : state(a) === "done" && kids.get(a.address).includes("working") ? "done" : "idle",
-      turn: term.get(a.address)?.turn ?? 0, excluded: pins.includes(a.address) || Boolean(settledAt(a)) || hidden(a), returned: returned.has(a.address),
+      turn: term.get(a.address)?.turn ?? 0, excluded: pins.includes(a.address) || Boolean(settledAt(a)) || hidden(a) || Boolean(job(a)?.fresh || job(a)?.live), returned: returned.has(a.address),
       // A mod pane first seen is one just opened.
       first: /** @type {any} */ (a).mod ? now : 0,
       // Its own word's change: with a sub-agent speaking for it, the tab's time needn't be about that.
       // shortcut: a tab's time is its latest agent's, so two agents changing in one hidden tab both read the later; fine until agents() gives each its own.
-      changed: state(a) === ownStatus(a.status, a.address, all) ? tabs.get(a.tab)?.changed_at : null,
+      changed: !job(a) && state(a) === ownStatus(a.status, a.address, all) ? tabs.get(a.tab)?.changed_at : null,
     })), all, now, cx);
     const sections = inboxSections(every.map((a) => ({ a, address: a.address, settledAt: settledAt(a), hidden: hidden(a),
       working: working(a), viewing: viewing(a), since: since(a), begun: begun(a), napUntil: napUntil(a), blocked: state(a) === "blocked" })),

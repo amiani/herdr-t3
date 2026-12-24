@@ -12,7 +12,7 @@ import { alpha } from "./color.js";
 
 export function inboxDrag(view, t, model, actions) {
   const { list, pins, pinned, put, out, busy, hidden, settledAt, working, since, state, viewing, napUntil, wake, napRows } = model;
-  const { settle, unsettle, unpinRow, go } = actions;
+  const { settle, unsettle, unpinRow, go, shown } = actions;
   const zoom = Number(settings()?.zoom) || 1;
   // Dragging, as T3's sidebar (Sidebar.drag.ts, Sidebar.pointer.ts): a press and a 6px move lifts a row, which follows the pointer
   // inside the list. While it's lifted the Pinned and Active labels open and the list opens a gap where it will land: Pinned keeps
@@ -110,7 +110,7 @@ export function inboxDrag(view, t, model, actions) {
     .when([view.hovered, view.details, view.detailsOut].includes(a.address), (r) => r.child(details(a)))
     .on_mouse_down("left", (e) => {
       if (a.mod || sectionOf(a) === "working" || view.pending.settled[a.address] !== undefined || view.pending.snoozed[a.address] !== undefined || view.hot === `snooze-${a.address}`) return;
-      view.drag = { from: a.address, at: e.position, grab: (e.local_position?.y ?? 0) / zoom, height: (e.bounds?.height ?? 0) / zoom, moved: false, target: null };
+      view.drag = { from: a.address, at: e.position, grab: (e.local_position?.y ?? 0) / zoom, height: (e.bounds?.height ?? 0) / zoom, moved: false, target: null, shown };
     })
     .on_mouse_move((e, cx) => {
       // Lifted, the root tracks the pointer: a second report of one place would read as having stopped.
@@ -133,7 +133,7 @@ export function inboxDrag(view, t, model, actions) {
   const drop = (cx) => {
     if (!plan) return false;
     const a = lifted;
-    if (plan.section === "settled") return settle([a], cx);
+    if (plan.section === "settled") return settle([a], cx, view.drag.shown);
     if (plan.section === "pinned") setPinned(plan.order);
     // Out of Snoozed it's a Wake, which keeps the pin.
     else if (pins.includes(a.address) && from !== "snoozed") unpinRow(a.address, cx);
@@ -146,7 +146,7 @@ export function inboxDrag(view, t, model, actions) {
   // whole run along; letting go settles (or brings back) every row it marked.
   const sweepFrom = (action, a) => (e, cx) => {
     cx.stop_propagation();
-    view.sweep = { action, origin: a.address, at: e.position, moved: false, keys: [a.address] };
+    view.sweep = { action, origin: a.address, at: e.position, moved: false, keys: [a.address], shown };
   };
   // Within the section it started in, as T3's.
   const sweepList = () => view.sweep.action === "settle" ? (pins.includes(view.sweep.origin) ? pinned : out).filter((x) => !busy(x) && !x.mod) : view.sweep.action === "unsnooze" ? napRows : rows;
@@ -169,7 +169,7 @@ export function inboxDrag(view, t, model, actions) {
   };
   const applySweep = (cx) => {
     const xs = sweepList().filter((x) => view.sweep.keys.includes(x.address));
-    if (view.sweep.action === "settle") return settle(xs, cx);
+    if (view.sweep.action === "settle") return settle(xs, cx, view.sweep.shown);
     for (const a of xs) view.sweep.action === "unsnooze" ? wake(a, cx) : unsettle(a, cx);
     return false;
   };

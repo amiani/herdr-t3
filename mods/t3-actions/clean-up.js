@@ -8,6 +8,7 @@ import { button, radiusOf, tint } from "./button.js";
 import { glow } from "./tip.js";
 import { programIcon } from "./program.js";
 import { ownStatus, stillSettled, subAgents } from "./tree.js";
+import { attentionOf } from "./work.js";
 import { alpha } from "./color.js";
 import { projectMark } from "./project.js";
 import { dialog, dialogTitle, dialogButton } from "./dialog.js";
@@ -155,7 +156,7 @@ export function cleanUpView(view, cx = undefined) {
     if (r.terminal && pane.terminal && pane.terminal !== r.terminal) return false;
     if (!term) return false;
     const a = byAgent.get(term), k = byAddr.get(term);
-    return Boolean(a && k && stillSettled(k, ownStatus(a.status, term, terms), kids(term)));
+    return Boolean(a && k && (attentionOf(term, ags, terms, { kids: kids(term) })?.clean ?? stillSettled(k, ownStatus(a.status, term, terms), kids(term))));
   };
   const stillShell = (r) => {
     const pane = byPane.get(r.pane);

@@ -1,8 +1,9 @@
 // What a terminal is on, one rule for Inbox cards, the agents list, tabs and pane headers:
-// the name someone gave its pane; its Pi session while Pi runs; for a lone top-level agent, a named tab before a telling title; when top-level agents share a tab,
+// the name someone gave its pane; the work it's on (work.js); its Pi session while Pi runs; for a lone top-level agent, a named tab before a telling title; when top-level agents share a tab,
 // each telling title before the named tab; else the program. Sub-agents never inherit a tab's name.
 // A terminal with no title of its own reports its address (t9) as one: that tells nothing.
 import { terminals, spaces, shared, agents } from "herdr";
+import { KEY } from "./store.js";
 
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
 // Agents' own title marks, by program (the key their status report names): Pi's "π - <session> - <folder>",
@@ -40,6 +41,7 @@ export function namer({ terminals: all = terminals(), spaces: sp = spaces(), age
   const term = new Map(all.map((k) => [k.address, k]));
   const tabs = new Map(sp.flatMap((s) => s.tabs.map((c) => [c.id, { ...c, space: s.name }])));
   const sub = (address) => isSubAgent(address, term);
+  const work = /** @type {any} */ (shared(KEY.work)) ?? {};
   const leads = new Map(), first = new Map();
   for (const a of every) if (!sub(a.address)) {
     leads.set(a.tab, (leads.get(a.tab) ?? 0) + 1);
@@ -52,6 +54,7 @@ export function namer({ terminals: all = terminals(), spaces: sp = spaces(), age
     // A mod pane goes by the title its mod gives it in shared("<mod>.titles"), keyed by its tab; else its folder name.
     if (x.mod) return shared(`${x.mod}.titles`)?.[x.tab] || x.title;
     const address = x.address ?? x.terminal;
+    if (work[address]?.title) return work[address].title;
     const tab = tabs.get(x.tab);
     // A title that only names the folder (Codex's project, Pi with no session) says what the space already does.
     const folder = (term.get(address)?.cwd ?? x.cwd ?? "").split(/[\\/]/).pop();

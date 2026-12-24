@@ -2838,3 +2838,273 @@ test("init() guards malformed localStorage JSON for changes and scope", () => {
   assert.deepEqual(plain(mod2.changed), {});
   assert.deepEqual(plain(mod2.scope), []);
 });
+
+// An agent with work elsewhere (work.js) is one row by the two together, and every way to settle it does the same.
+const build = (more = {}) => ({ key: "w", title: "Saved searches", label: null, activity: null, handoff: null, unsure: null, mayRun: false, baseline: 3, ...more });
+const reviewing = { label: "Reviewing", round: 1, startedAt: 500 }, passed = { id: "p1", label: "Build passed", reason: "PASS, one caveat", tone: "done", at: 1500 };
+function planner(work) {
+  const f = fixture(), row = f.add("A", "idle", 100);
+  f.terms[0].turn = 3;
+  f.state["t3.work"] = { A: build(work) };
+  f.apply = () => { for (const l of f.labelled.splice(0)) { const [, at, kv] = l.split(" "), [k, v] = kv.split("="); if (v) f.label(at, k, v); else delete f.terms.find((t) => t.address === at).labels[k]; } };
+  f.section = (now) => { f.render(now); return f.working().includes("A") || (find(f.tree, "working-header") && !f.active().includes("A") && !f.settled().includes("A")) ? "working" : f.active().includes("A") ? "inbox" : "settled"; };
+  f.mod.workOpen = f.mod.open = true;
+  return { f, row };
+}
+
+test("a build under an idle planner works, its reply and its PASS each come to the Inbox once", async () => {
+  const { f, row } = planner({ activity: reviewing });
+  f.add("B", "idle", 100);
+  assert.equal(f.section(1000), "working");
+  assert.ok(texts(find(f.tree, "card-A")).includes("Reviewing · Round 1"));
+  assert.equal(f.order.length, 2, "one row each");
+
+  row.status = "done"; f.terms[0].turn = 4;
+  assert.equal(f.section(5000), "inbox");
+  assert.ok(texts(find(f.tree, "card-A")).includes("Replied · Reviewing · Round 1"));
+  row.focused = true; row.status = "idle";
+  assert.equal(f.section(5100), "inbox", "reading it isn't settling it");
+  await f.loadTabs().settle(f.cx); f.apply();
+  assert.equal(f.section(5200), "working", "the reply settled, the build goes on");
+
+  f.state["t3.work"] = { A: build({ handoff: passed }) };
+  assert.equal(f.section(5300), "inbox", "a PASS comes at once, with no grace");
+  assert.ok(texts(find(f.tree, "card-A")).includes("Build passed"));
+  f.settle(); f.flush(); await new Promise(setImmediate); f.apply();
+  assert.equal(f.section(5400), "settled");
+  f.state["t3.work"] = { A: build({ handoff: { ...passed, id: "p2" } }) };
+  assert.equal(f.section(5500), "inbox", "the same words again are a new result");
+});
+
+test("settling takes only what the row showed, and Undo gives back only that", async () => {
+  const { f, row } = planner({ handoff: passed });
+  row.status = "working";
+  f.render(1000);
+  row.focused = true;
+  const drawn = f.tree;
+  f.state["t3.work"] = { A: build({ handoff: { ...passed, id: "p2" } }) };
+  f.tree = drawn;
+  f.event("card-A", "on_hover");
+  const click = find(drawn, "settle-A") ?? null;
+  assert.ok(click, "a PASS can be settled while its planner works");
+  f.render(1100); f.state["t3.work"] = { A: build({ handoff: { ...passed, id: "p3" } }) };
+  f.event("settle-A", "on_click"); f.flush();
+  assert.equal(f.state["t3.workAcks"].w.id, "p2", "the one drawn, not the one that came since");
+  assert.deepEqual(f.labelled, [], "the planner's turn under way isn't settled");
+  assert.equal(f.section(1200), "inbox");
+  await f.mod.undo(f.cx); f.flush();
+  assert.equal(f.state["t3.workAcks"].w.id, null);
+});
+
+test("live or unreadable work can't be settled, and a new result shows through an old snooze", () => {
+  const { f, row } = planner({ activity: reviewing });
+  row.focused = true;
+  f.render(1000); f.settle(); f.flush();
+  assert.deepEqual([f.labelled, f.state["t3.workAcks"]], [[], undefined]);
+  f.label("A", "snoozed", "900000");
+  f.render(1100);
+  assert.deepEqual(f.napping(), ["A"]);
+  f.state["t3.work"] = { A: build({ handoff: passed }) };
+  assert.equal(f.section(1200), "inbox");
+  delete f.terms[0].labels.snoozed; f.label("A", "settled", "1:3");
+  f.state["t3.work"] = { A: build({ mayRun: true, unsure: "failed" }) };
+  assert.equal(f.section(1300), "working");
+  assert.ok(texts(find(f.tree, "card-A")).includes("Status unavailable"));
+});
+
+test("un-settling a result brings it back, by key or by row", async () => {
+  const { f, row } = planner({ handoff: passed });
+  row.focused = true;
+  for (const flip of [() => f.loadTabs().settle(f.cx), async () => { f.settle(); f.flush(); await new Promise(setImmediate); }]) {
+    await flip(); f.apply();
+    assert.equal(f.section(f.now + 100), "settled");
+    await flip(); f.apply();
+    assert.equal(f.section(f.now + 100), "inbox");
+  }
+});
+
+test("a PASS drawn between a press and its release stays", () => {
+  const { f, row } = planner({ activity: reviewing });
+  f.terms[0].turn = 4; row.status = "done";
+  f.render(1000); f.event("card-A", "on_hover", true); f.render(1010);
+  const hover = find(f.tree, "card-A"); hover.handlers.on_hover(true, f.cx); f.render(1020);
+  f.event("settle-A", "on_mouse_down:left");
+  f.state["t3.work"] = { A: build({ handoff: passed }) };
+  f.render(1100);
+  f.event("settle-A", "on_click"); f.flush();
+  assert.equal(f.state["t3.workAcks"], undefined);
+  assert.equal(f.labelled[0].split(":")[1], "4", "the reply it was pressed on is put away");
+  f.apply();
+  assert.equal(f.section(1200), "inbox");
+});
+
+test("Undo of a PASS leaves a reply put away before it alone, by key or by row", async () => {
+  for (const by of ["key", "row"]) {
+    const { f, row } = planner({ handoff: passed });
+    f.label("A", "settled", "100:3"); row.focused = true;
+    f.render(1000);
+    if (by === "key") await f.loadTabs().settle(f.cx); else { f.settle(); f.flush(); await new Promise(setImmediate); }
+    f.apply(); f.render(1100);
+    f.state["t3.work"] = { A: build({ handoff: { ...passed, id: "p2", tone: "error" } }) };
+    await f.mod.undo(f.cx); f.flush(); await new Promise(setImmediate); f.apply();
+    assert.equal(f.terms[0].labels.settled, "100:3", by);
+    assert.equal(f.section(1200), "inbox");
+    f.state["t3.work"] = { A: build({ activity: reviewing }) };
+    assert.equal(f.section(1300), "working", by);
+  }
+});
+
+test("a press on one conversation doesn't settle the one that took its terminal", () => {
+  const { f, row } = planner({ handoff: passed });
+  row.status = "done"; f.render(1000);
+  find(f.tree, "card-A").handlers.on_hover(true, f.cx); f.render(1020);
+  f.event("settle-A", "on_mouse_down:left");
+  f.state["t3.work"] = { A: build({ key: "other", session: "/s/2", handoff: { ...passed, id: "p9" } }) };
+  f.label("A", "pi.session", "/s/2");
+  f.render(1100);
+  f.event("settle-A", "on_click"); f.flush();
+  assert.deepEqual([f.state["t3.workAcks"], f.labelled], [undefined, []]);
+});
+
+test("Undo at once, before the core has said the label back, still brings the reply back", async () => {
+  const { f, row } = planner({ activity: reviewing });
+  f.terms[0].turn = 4; row.focused = true;
+  f.render(1000);
+  await f.loadTabs().settle(f.cx);
+  await f.mod.undo(f.cx); f.flush(); await new Promise(setImmediate);
+  f.apply();
+  assert.equal(f.section(1100), "inbox");
+});
+
+test("a terminal that has just changed conversation settles nothing until its work is known again", async () => {
+  const { f, row } = planner({ session: "/s/1", handoff: passed });
+  f.label("A", "pi.session", "/s/1"); row.focused = true;
+  assert.equal(f.section(1000), "inbox");
+  f.label("A", "pi.session", "/s/2");
+  f.settle(); f.flush();
+  await f.loadTabs().settle(f.cx);
+  assert.deepEqual([f.state["t3.workAcks"], f.labelled], [undefined, []]);
+  f.state["t3.work"] = {};
+  f.render(1100);
+  await f.loadTabs().settle(f.cx); f.apply();
+  assert.equal(f.section(1200), "settled");
+});
+
+// Its Pi says what each reply is, on labels that are there before its status changes (work.js).
+function handedOff(work, labels = {}) {
+  const p = planner(work), says = (more) => { for (const [k, v] of Object.entries(more)) if (v) p.f.label("A", "work." + k, v); else delete p.f.terms[0].labels["work." + k]; };
+  says({ protocol: "1", ...labels });
+  const rests = (turn, more) => { says(more); p.f.terms[0].turn = turn; p.row.status = "done"; };
+  return { ...p, says, rests };
+}
+
+test("the reply that starts a build never comes to the Inbox, however late its status is read or soon it ends", () => {
+  const { f, row, rests } = handedOff({ handoff: { ...passed, id: "old", tone: "attention", label: "Stopped" }, knows: ["a0"] });
+  row.status = "working";
+  f.render(1000);
+  rests(4, { delegated: "a1" });
+  assert.equal(f.section(1100), "working", "nothing read yet");
+  assert.ok(texts(find(f.tree, "card-A")).includes("Checking status"));
+  f.state["t3.work"] = { A: build({ knows: ["a1"], pending: "Preparing report" }) };
+  assert.equal(f.section(1200), "working", "it has already ended");
+  f.state["t3.work"] = { A: build({ knows: ["a1"], activity: reviewing }) };
+  assert.equal(f.section(1300), "working");
+  f.state["t3.work"] = { A: build({ knows: ["a0"], denied: "a1" }) };
+  f.section(1400);
+  assert.equal(f.section(9000), "inbox", "a build that can't be found hides nothing");
+});
+
+test("a report comes to the Inbox once, by key or by row, even settled before its result is read", async () => {
+  for (const by of ["key", "row"]) {
+    const { f, row, says, rests } = handedOff({ knows: ["a1"], pending: "Preparing report" }, { delegated: "a1" });
+    row.focused = true; row.status = "working"; says({ delegated: "" });
+    assert.equal(f.section(1000), "working");
+    rests(5, { reported: "p1" });
+    assert.equal(f.section(1100), "inbox");
+    if (by === "key") await f.loadTabs().settle(f.cx); else { f.settle(); f.flush(); await new Promise(setImmediate); }
+    f.apply();
+    f.state["t3.work"] = { A: build({ knows: ["a1"], handoff: passed }) };
+    assert.equal(f.section(1200), "settled", by + ": the result it told of isn't news again");
+    await f.mod.undo(f.cx); f.flush(); await new Promise(setImmediate); f.apply();
+    assert.equal(f.section(1300), "inbox", by);
+  }
+});
+
+test("replying to a PASS report moves cleanup to Working, then its answer comes back alone", () => {
+  for (const first of ["send", "working", "together"]) {
+    const { f, row, says, rests } = handedOff({ handoff: passed });
+    f.label("A", "pi.sent", "100");
+    rests(6, { reported: "p1" });
+    assert.equal(f.section(1000), "inbox");
+    const send = () => f.label("A", "pi.sent", "2000");
+    const work = () => { row.status = "working"; says({ reported: "" }); };
+    if (first === "send") send();
+    if (first === "working") work();
+    f.render(2100);
+    send(); work();
+    assert.equal(f.section(3000), "working", first);
+    assert.equal(f.state["t3.workAcks"].w.id, "p1");
+    assert.deepEqual(f.labelled, []);
+    rests(7, {});
+    f.render(4000);
+    assert.equal(f.section(10000), "inbox", "after the ordinary reply grace");
+    assert.ok(texts(find(f.tree, "card-A")).includes("Replied"));
+  }
+});
+
+test("a report that came while the sidebar showed Lists is answered by a reply too", () => {
+  const { f, row, says, rests } = handedOff({ handoff: passed });
+  f.context.props = () => ({ home: "t3-tabs.home" });
+  f.label("A", "pi.sent", "100");
+  row.status = "working";
+  f.render(1000);
+  f.mode = "lists";
+  rests(6, { reported: "p1" });
+  f.now = 2000; f.tick();
+  f.label("A", "pi.sent", "2500"); row.status = "working"; says({ reported: "" });
+  f.mode = "inbox";
+  assert.equal(f.section(3000), "working");
+});
+
+test("sending only addresses the report in this conversation, not another handoff", () => {
+  for (const scenario of ["no report", "new result", "session switch", "automatic turn"]) {
+    const { f, row, says, rests } = handedOff({ handoff: passed, session: "/s/1" });
+    f.label("A", "pi.session", "/s/1");
+    rests(6, { reported: scenario === "no report" ? "" : "p1" });
+    assert.equal(f.section(1000), "inbox");
+    if (scenario === "new result") f.state["t3.work"].A.handoff = { ...passed, id: "p2" };
+    if (scenario === "session switch") {
+      f.label("A", "pi.session", "/s/2");
+      f.state["t3.work"].A.session = "/s/2";
+    }
+    if (scenario !== "automatic turn") f.label("A", "pi.sent", "2000");
+    row.status = "working"; says({ reported: "" });
+    assert.equal(f.section(3000), "inbox", scenario);
+    assert.equal(f.state["t3.workAcks"], undefined, scenario);
+  }
+});
+
+test("a report that comes after its result was put away stays settled", async () => {
+  const { f, row, rests } = handedOff({ knows: ["a1"], handoff: passed }, { delegated: "a1" });
+  row.focused = true;
+  assert.equal(f.section(1000), "inbox");
+  await f.loadTabs().settle(f.cx); f.apply();
+  delete f.terms[0].labels.settled;
+  rests(5, { delegated: "", reported: "p1" });
+  assert.equal(f.section(1100), "settled");
+});
+
+test("settling an answer leaves the result still to come", async () => {
+  const { f, row, says, rests } = handedOff({ knows: ["a1"], pending: "Preparing report" });
+  row.focused = true;
+  rests(4, {});
+  assert.equal(f.section(1000), "inbox");
+  await f.loadTabs().settle(f.cx); f.apply();
+  assert.equal(f.section(1100), "working");
+  assert.equal(f.state["t3.workAcks"], undefined);
+  says({ owed: "4" }); row.status = "working";
+  assert.equal(f.section(1200), "inbox", "one not settled stays while the report is written");
+  rests(5, { owed: "", reported: "p1" });
+  f.state["t3.work"] = { A: build({ knows: ["a1"], handoff: passed }) };
+  assert.equal(f.section(1300), "inbox");
+});

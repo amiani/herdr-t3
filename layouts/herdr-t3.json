@@ -34,7 +34,8 @@
   "link_handlers": ["md-view"],
   "floating": [
     { "id": "tabs-keys", "content": { "mod": "t3-tabs", "props": { "part": "keys" } }, "edge": "bottom", "align": "end" },
-    { "id": "send-home", "content": { "mod": "send-home" }, "edge": "bottom", "align": "end" }
+    { "id": "send-home", "content": { "mod": "send-home" }, "edge": "bottom", "align": "end" },
+    { "id": "takoja-work", "content": { "mod": "takoja-work" }, "edge": "bottom", "align": "end" }
   ],
   "children": [
     {

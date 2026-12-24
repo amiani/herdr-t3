@@ -1,4 +1,5 @@
 import { descendants, kidStatus, ownStatus, subAgents, treeStatus } from "./tree.js";
+import { attentionOf } from "./work.js";
 
 // The settled tail opens on this many, then grows by MORE.
 export const FIRST = 10, MORE = 25;
@@ -80,42 +81,51 @@ export function inboxInView(every, all, f) {
 }
 
 // All fields read the same snapshot; labels, focus and run records stay live for handlers drawn from it.
-export function inboxFields({ every, all, term, pending, changed, now, inView }) {
+// `works`, `acks`: work agents have under way elsewhere (work.js); a row with some goes by the two together.
+export function inboxFields({ every, all, term, pending, changed, now, inView, works = {}, acks = {} }) {
   // Read live on the agent itself, so a key or click right after focus moves goes by where it is now.
   const cardInView = every.some(a => a.mod && a.address === inView);
   const stoodIn = inView !== null && !every.some(a => a.focused);
   const viewing = (a) => cardInView ? a.address === inView : a.focused || (stoodIn && a.address === inView);
+  const jobs = new Map();
+  const job = (a) => {
+    if (!works[a.address]) return null;
+    if (!jobs.has(a.address)) jobs.set(a.address, attentionOf(a.address, every, all, { kids: kids.get(a.address), label: pending.settled[a.address], from: works, acks }));
+    return jobs.get(a.address);
+  };
   const settledAt = (a) => {
     const v = pending.settled[a.address] ?? term.get(a.address)?.labels?.settled;
-    return v ? v.split(":").map(Number) : null;
+    if (job(a) && job(a).section !== "settled") return null;
+    // A report of a result already put away has no label of its own.
+    return v ? v.split(":").map(Number) : job(a) ? [since(a), 0] : null;
   };
   const listed = new Map(every.map((a) => [a.address, a.status]));
   const under = subAgents(every, all), kids = new Map(every.map((a) => [a.address, under(a.address)]));
-  // It, or anything under it, is working or needs the person.
-  const busy = (a) => BUSY.has(ownStatus(a.status, a.address, all)) || kids.get(a.address).some((s) => BUSY.has(s));
+  // It, or anything under it, is working or needs the person: nothing to settle.
+  const busy = (a) => job(a) ? job(a).section !== "settled" && !job(a).canSettle : BUSY.has(ownStatus(a.status, a.address, all)) || kids.get(a.address).some((s) => BUSY.has(s));
   // It with what's under it (tree.js).
-  const state = (a) => treeStatus(ownStatus(a.status, a.address, all), kids.get(a.address));
+  const state = (a) => job(a)?.state ?? treeStatus(ownStatus(a.status, a.address, all), kids.get(a.address));
   const running = (a) => state(a) === "working";
   // When a snooze ends (0: none). Past it, the label stays as "woke, not looked at yet".
   const napUntil = (a) => Number(pending.snoozed[a.address] ?? term.get(a.address)?.labels?.snoozed) || 0;
   // Out of sight until then, unless it needs the person.
-  const hidden = (a) => !settledAt(a) && napUntil(a) > now && state(a) !== "blocked";
+  const hidden = (a) => !settledAt(a) && napUntil(a) > now && state(a) !== "blocked" && !job(a)?.napEnds;
   const woke = (a) => napUntil(a) > 0 && napUntil(a) <= now;
   const mark = (a) => changed[a.address];
   // Seen changing, then; before that, the core's time of its last change. terminals() only has that as of
   // the app's start (status_ms isn't updated live), so it serves only until we see a change ourselves.
-  const since = (a) => mark(a)?.at || term.get(a.address)?.status_ms || 0;
+  const since = (a) => Math.max(mark(a)?.at || term.get(a.address)?.status_ms || 0, job(a)?.fresh?.at ?? 0);
   // Just stopped: it shows its state now but keeps its Working place until the grace is out.
-  const lingering = (a) => mark(a)?.s === "idle" && mark(a).start != null;
+  const lingering = (a) => mark(a)?.s === "idle" && mark(a).start != null && !job(a)?.fresh && !job(a)?.live;
   // T3's Working shelf.
   const working = (a) => running(a) || lingering(a);
-  const begun = (a) => (lingering(a) ? mark(a).start || term.get(a.address)?.status_ms || 0 : since(a));
+  const begun = (a) => job(a)?.started || (lingering(a) ? mark(a).start || term.get(a.address)?.status_ms || 0 : since(a));
   // Working since: seen set going; before that, its own report, or for a parent waiting on sub-agents the
   // longest-working one's.
-  const started = (a) => mark(a)?.at || (a.status === "working" ? term.get(a.address)?.status_ms
+  const started = (a) => job(a)?.live ? job(a).started : mark(a)?.at || (a.status === "working" ? term.get(a.address)?.status_ms
     : Math.min(Infinity, ...descendants(all, a.address).filter((k) => kidStatus(k, listed) === "working").map((k) => k.status_ms).filter(Boolean)));
 
-  return { viewing, settledAt, kids, busy, state, running, napUntil, hidden, woke, since, working, begun, started };
+  return { viewing, settledAt, kids, busy, state, running, napUntil, hidden, woke, since, working, begun, started, job, works };
 }
 
 // Plain row facts in; ordered sections, visible pages and the next wake out. No storage, commands or timers.

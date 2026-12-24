@@ -26,7 +26,7 @@ function left(ms, now) {
 }
 
 export function inboxRowView(view, t, model, actions, drag) {
-  const { now, ps, sp, facts, state, viewing, running, woke, busy, pins, started, since, wake, hidden, napUntil, settledAt } = model;
+  const { now, ps, sp, facts, state, viewing, running, woke, busy, pins, started, since, wake, hidden, napUntil, settledAt, job, works } = model;
   const { settle, unsettle, away, pick, unpinRow } = actions;
   const { dragging, plan, verb, badge, swept, row, open, sweepFrom, justDropped } = drag;
   const zoom = Number(settings()?.zoom) || 1;
@@ -81,6 +81,8 @@ export function inboxRowView(view, t, model, actions, drag) {
         machine && detailsLine(t, svg("mods/t3-inbox/icons/server.svg").size(12).flex_none().text_color(t.muted), machine),
         branch && detailsLine(t, gitMark(), branch),
         pic && detailsLine(t, div().flex_none().opacity(0.6).child(pic), a.program.name),
+        job(a)?.detail && div().text_color(t.foreground).child(job(a).detail),
+        works[a.address]?.handoff?.reason && div().text_color(t.muted).child(works[a.address].handoff.reason.slice(0, 300)),
         hasError && h_flex().gap(8).items_center().text_color(t.ansi1).child(statusMark("mods/t3-inbox", t, "error")).child("Error occurred"),
       ], { hide: Boolean(view.hot) || view.detailsHold === a.address }).ml(4)));
   };
@@ -94,8 +96,10 @@ export function inboxRowView(view, t, model, actions, drag) {
   // `ghost`: the copy that follows the pointer, drawn without handlers or ids the list already uses.
   const card = (a, ghost) => {
     const st = state(a), on = viewing(a);
-    const fact = facts(a), { machine, branch, attention, failed } = fact;
-    const linked = checkouts.get(fact, !ghost);
+    const fact = facts(a), { machine, attention } = fact, failed = fact.failed || job(a)?.failed;
+    // What its work elsewhere is doing takes the branch's line; the details card still has the branch.
+    const detail = job(a)?.detail, branch = detail ?? fact.branch;
+    const linked = !detail && checkouts.get(fact, !ghost);
     const pic = programIcon(a.program, 14, t.muted);
     // Snooze is offered for anything not needing the person, working too, as T3's. A failed turn counts as needing them
     // here, and a mod pane has no terminal to hold the label.
@@ -136,7 +140,7 @@ export function inboxRowView(view, t, model, actions, drag) {
         ? pill(t.working, svg("mods/t3-inbox/icons/circle-dashed.svg").size(16).flex_none().text_color(t.working),
           "Working", started(a) > 0 && started(a) < Infinity ? took(started(a), now) : null)
         : st === "blocked"
-          ? pill(failed ? t.ansi1 : t.blocked, statusMark("mods/t3-inbox", t, failed ? "error" : "blocked", 16), attention ?? "Needs you", null)
+          ? pill(failed ? t.ansi1 : t.blocked, statusMark("mods/t3-inbox", t, failed ? "error" : "blocked", 16), attention ?? (job(a)?.failed ? "Failed" : "Needs you"), null)
           : wokeMark
             || (st === "done"
               ? pill(t.ansi2, svg("mods/t3-inbox/icons/circle-check.svg").size(16).flex_none().text_color(t.ansi2), "Done")
@@ -160,8 +164,9 @@ export function inboxRowView(view, t, model, actions, drag) {
           cx.stop_propagation();
           if (justDropped()) return;
           // A click is no sweep. Its release stops here, so the sidebar's mouse-up won't end the one the press began.
+          const pressed = view.sweep?.shown;
           view.sweep = null;
-          settle([a], cx);
+          settle([a], cx, pressed);
           cx.notify();
         }))
         .child(svg("mods/t3-inbox/icons/check.svg").size(14).flex_none().text_color(lit(id, t.muted)))
@@ -189,7 +194,7 @@ export function inboxRowView(view, t, model, actions, drag) {
       .when(Boolean(branch), (el) => el.child(h_flex().h(16).mt(2).gap(6).items_center().text_size(12).text_color(t.dim)
         .when(Boolean(linked), (m) => m.child(worktreeMark(a, linked, branch, ghost)))
         // T3's MiddleTruncate: a branch's start and end tell it apart.
-        .child(div().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_ellipsis_middle().child(branch))
+        .child(div().flex_1().min_w(0).when(Boolean(detail), (d) => d.truncate()).when(!detail, (d) => d.overflow_hidden().whitespace_nowrap().text_ellipsis_middle()).child(branch))
         .when(Boolean(marks), (m) => m.child(marks))))
       .when(!ghost, (el) => stop(view, t, `card-${a.address}`, el));
   };

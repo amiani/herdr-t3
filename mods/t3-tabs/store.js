@@ -9,6 +9,8 @@ export const KEY = {
   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
   markdown: "t3-files.markdown",
+  // Work agents have under way elsewhere, by address, and the results of it put away, by work: shared/work.js.
+  work: "t3.work", workAcks: "t3.workAcks",
 };
 
 // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod

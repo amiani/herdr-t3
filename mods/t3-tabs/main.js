@@ -19,6 +19,7 @@ import { KEY, closedKey } from "./store.js";
 import { rememberNotice, undoNotice } from "./notice.js";
 import { pinList, pin, unpin, putBack } from "./pins.js";
 import { writeLabel } from "./labels.js";
+import { acknowledge, attentionOf, napResult, unacknowledge, works } from "./work.js";
 import { openMenu } from "./menu.js";
 import { panelState, togglePanel, toggleWide, syncPanel, restorePanel, reviewRepo, layoutNode } from "./panel.js";
 import { rememberTerminal } from "./terminal-context.js";
@@ -174,18 +175,26 @@ export default class Tabs extends View {
     const a = every.find(a => a.address === address), k = byAddress.get(address);
     if (!a) return;
     const kids = subAgents(every, all)(address), own = ownStatus(a.status, address, all);
-    if ([own, ...kids].some(s => s === "working" || s === "blocked")) return;
-    if (stillSettled(k, own, kids)) {
+    const job = attentionOf(address, every, all, { kids }), key = job?.key;
+    if (job ? job.section !== "settled" && !job.canSettle : [own, ...kids].some(s => s === "working" || s === "blocked")) return;
+    if (job ? job.section === "settled" : stillSettled(k, own, kids)) {
+      if (job) unacknowledge(key);
       await this.unsettle(address, all);
       return;
     }
     const snoozed = k?.labels?.snoozed ?? "";
-    if (!await writeLabel(address, "settled", `${Date.now()}:${k?.turn ?? 0}`)) return;
+    const result = job?.puts ? acknowledge(key, job.puts) : null, ownTurn = job?.ownTurn ?? true;
+    const prior = k?.labels?.settled ?? "", wrote = `${Date.now()}:${k?.turn ?? 0}`;
+    if (ownTurn && !await writeLabel(address, "settled", wrote)) { result?.(); return; }
     if (snoozed) await writeLabel(address, "snoozed", "");
     const pins = pinList();
     unpin([address]);
     rememberNotice("Settled", 1, async () => {
-      if (!await writeLabel(address, "settled", "")) return false;
+      // With work, an earlier reply already put away stays so, and one since cleared by a new turn isn't written over.
+      // (The write may not be back from the core yet: then it still reads as before.)
+      const ours = !job || [wrote, prior].includes(terminals().find(t => t.address === address)?.labels?.settled ?? "");
+      if (ownTurn && ours && !await writeLabel(address, "settled", job ? prior : "")) return false;
+      result?.();
       if (Number(snoozed) > Date.now()) await writeLabel(address, "snoozed", snoozed);
       putBack(pins, [address]);
       if (inView && this.navigation.atHome) focusAgent(address);
@@ -202,9 +211,10 @@ export default class Tabs extends View {
     if (sidebarParts(layout()).stack?.active === "lists") return;
     // The menu or dialog may still be open when the agent or something under it starts needing the person.
     const every = agents(), all = terminals(), a = every.find(a => a.address === address), k = all.find(k => k.address === address);
-    if (!a || !k || treeStatus(ownStatus(a.status, address, all), subAgents(every, all)(address)) === "blocked") return;
+    if (!a || !k || (attentionOf(address, every, all)?.state ?? treeStatus(ownStatus(a.status, address, all), subAgents(every, all)(address))) === "blocked") return;
     const f = { ...focused() }, was = k.labels?.snoozed ?? "";
     const inView = f.terminal === address || a.focused;
+    napResult(works()[address]);
     if (!await writeLabel(address, "snoozed", String(at))) return;
     rememberNotice("Snoozed", 1, async () => {
       if (!await writeLabel(address, "snoozed", was)) return false;
