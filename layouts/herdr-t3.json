@@ -31,6 +31,7 @@
   },
   "divider": { "width": 1, "color": "border" },
   "terminal_menu": "t3-menu",
+  "toast": "quiet-toast",
   "link_handlers": ["md-view"],
   "floating": [
     { "id": "tabs-keys", "content": { "mod": "t3-tabs", "props": { "part": "keys" } }, "edge": "bottom", "align": "end" },
