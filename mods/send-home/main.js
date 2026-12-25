@@ -1,5 +1,6 @@
-// Sending a message to the agent in view goes to T3's Home with the Inbox open. The message is seen by its `pi.sent` label
-// (~/.pi/agent/extensions/hc-sent-label.ts), so Enter itself is never bound. Cmd+Enter (`send-home.stay`) sends and stays.
+// Sending a message to the agent in view goes on to the next card waiting in the Inbox, or Home with none left.
+// The message is seen by its `pi.sent` label (~/.pi/agent/extensions/hc-sent-label.ts), so Enter itself is never bound.
+// Cmd+Enter (`send-home.stay`) sends and stays.
 // Lives in layouts/herdr-t3.json `floating`, so it runs only there.
 import { View, div } from "gpui-kit";
 import { checking, focused, layout, nextCommand, run, terminals } from "herdr";
@@ -26,23 +27,23 @@ export default class SendHome extends View {
 
   watch() {
     const here = inView();
-    let go = false;
+    let answered = null;
     for (const { address, labels } of terminals()) {
       const sent = labels?.["pi.sent"] ?? null, known = this.sent.has(address), was = this.sent.get(address);
       this.sent.set(address, sent);
       if (!known || !sent || sent === was) continue;
       const stay = this.stay?.terminal === address && Date.now() < this.stay.until;
       if (stay) this.stay = null;
-      else if (address === here) go = true;
+      else if (address === here) answered = address;
     }
-    if (go) this.goHome();
+    if (answered) this.goNext(answered);
   }
 
-  goHome() {
+  goNext(answered) {
     const root = layout();
     if (find(root, "sidebar")?.hidden) run("t3-tabs.toggle-sidebar");
     if (find(root, "sidebar-lists")?.active !== "inbox") run("layout.select", { stack: "sidebar-lists", child: "inbox" });
-    run("t3-tabs.home");
+    run(`t3-inbox.next:${answered}`);
   }
 
   render() {

@@ -7,7 +7,7 @@ import { pinList, unpin, putBack } from "./pins.js";
 import { acknowledge, napResult, unacknowledge } from "./work.js";
 
 export function inboxActions(view, model) {
-  const { every, viewing, term, napUntil, wake, state, settledAt, busy, pinned, out, busyRows, job, works } = model;
+  const { every, viewing, term, napUntil, wake, state, working, settledAt, busy, pinned, out, busyRows, job, works } = model;
   // A row moving away from under the pointer reports no leave.
   const away = (a, cx) => {
     if (view.hovered !== a.address) return;
@@ -31,6 +31,12 @@ export function inboxActions(view, model) {
     localStorage.setItem("changes", JSON.stringify(view.changed));
   };
   const go = (a) => a.mod ? focusPane(a.pane) : focusAgent(a.address);
+  // From the top, not from `from`'s place: its card may already have left for Working. Pinned cards can be working too.
+  const next = (from) => {
+    const to = [...pinned, ...out].find((a) => a.address !== from && !working(a));
+    if (to) go(to);
+    else if (props()?.home) run(props().home);
+  };
   // Putting away the agent in view moves on to the next card down the list, from the top past the end, as T3 does;
   // one in the background moves nothing.
   const moveOn = (xs) => {
@@ -135,5 +141,5 @@ export function inboxActions(view, model) {
     else if (!busy(a)) settle([a], cx);
   };
 
-  return { shown, away, unpinRow, unsettle, go, settle, pick, customSnooze, settleInView };
+  return { shown, away, unpinRow, unsettle, go, next, settle, pick, customSnooze, settleInView };
 }
