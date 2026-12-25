@@ -3,7 +3,8 @@
 // Cmd+Enter (`send-home.stay`) sends and stays.
 // Lives in layouts/herdr-t3.json `floating`, so it runs only there.
 import { View, div } from "gpui-kit";
-import { checking, focused, layout, nextCommand, run, terminals } from "herdr";
+import { agents, checking, focused, layout, nextCommand, run, shared, terminals } from "herdr";
+import { nextWaiting } from "./next.js";
 
 const STAY_MS = 3000;
 const find = (node, id) => node?.id === id ? node : (node?.children ?? []).reduce((hit, c) => hit ?? find(c, id), null);
@@ -40,10 +41,9 @@ export default class SendHome extends View {
   }
 
   goNext(answered) {
-    const root = layout();
-    if (find(root, "sidebar")?.hidden) run("t3-tabs.toggle-sidebar");
-    if (find(root, "sidebar-lists")?.active !== "inbox") run("layout.select", { stack: "sidebar-lists", child: "inbox" });
-    run(`t3-inbox.next:${answered}`);
+    if (find(layout(), "sidebar-lists")?.active !== "inbox") run("layout.select", { stack: "sidebar-lists", child: "inbox" });
+    const pane = nextWaiting(answered, { agents, terminals, shared });
+    run(pane ? `t3-tabs.go-pane:${pane}` : "t3-tabs.home");
   }
 
   render() {

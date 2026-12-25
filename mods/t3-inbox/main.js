@@ -122,7 +122,6 @@ export default class Inbox extends View {
         const command = await nextCommand();
         if (command === "settle") this.settleKey(cx);
         else if (command.startsWith("custom-snooze:")) this.customSnooze(command.slice("custom-snooze:".length), cx);
-        else if (command.startsWith("next:")) inboxActions(this, this.compute(cx)).next(command.slice("next:".length));
         else if (command === "undo") await this.undo(cx);
         // pane.go onto this list (mod.json's "focusable"): the keyboard starts at Search.
         else if (command === "focus") {

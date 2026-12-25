@@ -1646,22 +1646,6 @@ test("with a Home and Next card chosen, putting away the agent in view opens the
   assert.deepEqual(plain(s.calls), [["t3-tabs.home"]], "the last card: Home");
 });
 
-test("an answered agent hands on to the first card waiting, and to Home once none is left", async () => {
-  // The Working shelf open, so its rows are drawn too; A may or may not have started its turn yet.
-  for (const answered of ["idle", "working"]) {
-    const f = fixture(); f.context.props = () => ({ home: "t3-tabs.home" });
-    f.add("A", answered, 400).focused = true; f.add("B", "idle", 200); f.add("C", "blocked", 100); f.add("P", "working", 500);
-    f.pins = ["P"]; f.mod.workOpen = true;
-    f.flush(); f.render(); f.calls.length = 0;
-    await f.command("t3-inbox.next:A");
-    assert.deepEqual(plain(f.calls), [["agent.focus", { terminal: "C" }]], `${answered}: blocked first, never a working pin`);
-    f.calls.length = 0;
-    f.rows.splice(1, 2);
-    await f.command("t3-inbox.next:A");
-    assert.deepEqual(plain(f.calls), [["t3-tabs.home"]], `${answered}: nothing waits`);
-  }
-});
-
 test("with a Home, settling Review uses the tab bar's return path", () => {
   const f = fixture(); f.add("A", "idle", 300); f.review(); f.context.props = () => ({ home: "t3-tabs.home" });
   f.context.focused = () => ({ pane: "pm", tab: "tr", terminal: null, agent: "A" }); f.render(); f.calls.length = 0;
